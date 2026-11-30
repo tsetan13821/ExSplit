@@ -6,8 +6,8 @@ A Spring Boot REST backend for splitting shared expenses. Users sign up, create 
 
 The focus is **Spring Security done properly** (stateless JWT access tokens, rotating refresh tokens with reuse detection, group-level authorization against IDOR) and a **debt-simplification algorithm** (greedy two-heap, at most n − 1 payments).
 
-- **Live API:** _deploying to Render (link coming)_
-- **Swagger UI:** `/swagger-ui.html` (locally: http://localhost:8080/swagger-ui.html)
+- **684 tests** (unit, MockMvc security, Testcontainers integration, concurrency), green in CI on every push
+- **Swagger UI:** run it locally and open http://localhost:8080/swagger-ui.html
 
 ---
 
@@ -36,7 +36,7 @@ The focus is **Spring Security done properly** (stateless JWT access tokens, rot
 | Email | Spring Mail; Mailpit locally, Gmail SMTP in production |
 | Testing | JUnit 5, MockMvc, spring-security-test, Testcontainers (real PostgreSQL) |
 | API docs | springdoc-openapi (Swagger UI) |
-| DevOps | Docker (multi-stage), Docker Compose, GitHub Actions, Render + Neon |
+| DevOps | Docker (multi-stage), Docker Compose, GitHub Actions CI |
 
 ## Architecture
 
@@ -231,14 +231,12 @@ docker run -p 8080:8080 -e DB_URL=... -e DB_USER=... -e DB_PASSWORD=... -e JWT_S
 
 ## Deployment
 
-Render (web service from the `Dockerfile`) + Neon (serverless PostgreSQL). Flyway migrates the schema on startup.
+There is no public instance yet; the app runs locally (see above). It is packaged to deploy anywhere that runs a container:
 
-1. **Neon:** create a project and copy the connection details. Use `jdbc:postgresql://<host>/<database>?sslmode=require` as `DB_URL`, plus `DB_USER` and `DB_PASSWORD`.
-2. **Render:** *New → Blueprint*, pick this repository. [`render.yaml`](render.yaml) defines the service and health check (`/actuator/health`).
-3. Fill in the secrets Render asks for: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` (`openssl rand -base64 32`), `APP_BASE_URL` (the service URL), and for reset emails `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_FROM` (a Gmail address with an [app password](https://support.google.com/accounts/answer/185833)).
-4. Every push to `main` redeploys automatically.
-
-The image is a multi-stage build: Maven on a JDK 21 image, then only the jar on `eclipse-temurin:21-jre`, running as a non-root user with the heap sized from the container's memory limit.
+- **Docker image:** a multi-stage build. Maven compiles on a JDK 21 image, then only the jar ships on `eclipse-temurin:21-jre`, running as a non-root user with the heap sized from the container's memory limit.
+- **Twelve-factor config:** all settings come from environment variables (`DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `APP_BASE_URL`, `MAIL_*`), and Flyway migrates the schema on startup.
+- **Health check:** `/actuator/health`, for load balancers and orchestrators.
+- **Blueprint:** [`render.yaml`](render.yaml) describes a Render web service. The database is any PostgreSQL 16 (e.g. Neon) passed in through `DB_URL`; secrets are entered in the dashboard, never committed.
 
 ## Project structure
 
